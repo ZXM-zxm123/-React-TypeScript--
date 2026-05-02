@@ -40,6 +40,10 @@ export interface Rule {
   conditionLogic: 'AND' | 'OR';
   actions: Action[];
   enabled: boolean;
+  oneTime?: boolean;
+  executed?: boolean;
+  lastExecutedAt?: string;
+  timezone?: string;
 }
 
 export type SceneName = 'away' | 'home' | 'sleep';
