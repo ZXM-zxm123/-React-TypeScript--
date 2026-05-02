@@ -4,29 +4,34 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthome.model.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import jakarta.annotation.PostConstruct;
-import java.time.LocalTime;
+import jakarta.annotation.PreDestroy;
+import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.*;
 
 @Service
 public class RuleEvaluationService {
     private static final Logger logger = LoggerFactory.getLogger(RuleEvaluationService.class);
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+    private static final String DEFAULT_TIMEZONE = "Asia/Shanghai";
 
     private final MessageQueueService messageQueueService;
     private final ObjectMapper objectMapper;
     private final Map<String, Rule> rules;
     private final Map<String, DeviceState> deviceStates;
+    private final Map<String, LocalTime> lastTimeConditionCheck;
 
     public RuleEvaluationService(MessageQueueService messageQueueService) {
         this.messageQueueService = messageQueueService;
         this.objectMapper = new ObjectMapper();
         this.rules = new ConcurrentHashMap<>();
         this.deviceStates = new ConcurrentHashMap<>();
+        this.lastTimeConditionCheck = new ConcurrentHashMap<>();
         initializeDeviceStates();
     }
 
@@ -42,7 +47,21 @@ public class RuleEvaluationService {
     @PostConstruct
     public void init() {
         messageQueueService.onMessage(this::handleMessage);
-        logger.info("Rule Evaluation Service initialized");
+        logger.info("Rule Evaluation Service initialized. Time condition monitor started.");
+    }
+
+    @PreDestroy
+    public void destroy() {
+        logger.info("Rule Evaluation Service shutting down");
+    }
+
+    /**
+     * 定时任务：每分钟扫描一次，评估时间条件规则
+     */
+    @Scheduled(fixedRate = 60000)
+    public void scheduledTimeRuleEvaluation() {
+        logger.debug("Scheduled time rule evaluation started");
+        evaluateTimeRules();
     }
 
     private void handleMessage(MQMessage message) {
@@ -118,14 +137,46 @@ public class RuleEvaluationService {
         }
     }
 
+    /**
+     * 专门用于评估时间条件规则，避免重复触发
+     */
+    private void evaluateTimeRules() {
+        logger.debug("Evaluating time-based rules, total: {}", rules.size());
+        for (Rule rule : rules.values()) {
+            if (rule.shouldExecute() && hasTimeCondition(rule)) {
+                if (evaluateConditions(rule)) {
+                    logger.info("Time-based rule matched: id={}, name={}", rule.getId(), rule.getName());
+                    executeRuleActions(rule);
+                    notifyRuleMatched(rule);
+                    if (rule.isOneTime()) {
+                        rule.markExecuted();
+                        logger.info("One-time rule marked as executed: id={}", rule.getId());
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 检查规则是否包含时间条件
+     */
+    private boolean hasTimeCondition(Rule rule) {
+        return rule.getConditions().stream()
+                .anyMatch(c -> "time".equals(c.getType()));
+    }
+
     public void evaluateAllRules() {
         logger.debug("Evaluating all rules, total: {}", rules.size());
         for (Rule rule : rules.values()) {
-            if (rule.isEnabled()) {
+            if (rule.shouldExecute()) {
                 if (evaluateConditions(rule)) {
                     logger.info("Rule matched: id={}, name={}", rule.getId(), rule.getName());
                     executeRuleActions(rule);
                     notifyRuleMatched(rule);
+                    if (rule.isOneTime()) {
+                        rule.markExecuted();
+                        logger.info("One-time rule marked as executed: id={}", rule.getId());
+                    }
                 }
             }
         }
@@ -162,21 +213,57 @@ public class RuleEvaluationService {
         }
     }
 
+    /**
+     * 评估时间条件，支持时区处理和避免重复触发
+     */
     private boolean evaluateTimeCondition(Condition condition) {
-        String currentTime = LocalTime.now().format(TIME_FORMATTER);
-        String targetTime = String.valueOf(condition.getValue());
-        String operator = condition.getOperator();
-
-        switch (operator) {
-            case "equals":
-                return currentTime.equals(targetTime);
-            case "greaterThan":
-                return currentTime.compareTo(targetTime) > 0;
-            case "lessThan":
-                return currentTime.compareTo(targetTime) < 0;
-            default:
-                return false;
+        try {
+            String timezone = DEFAULT_TIMEZONE;
+            ZoneId zoneId = ZoneId.of(timezone);
+            
+            ZonedDateTime now = ZonedDateTime.now(zoneId);
+            LocalTime currentTime = now.toLocalTime();
+            String currentTimeStr = currentTime.format(TIME_FORMATTER);
+            
+            String targetTimeStr = String.valueOf(condition.getValue());
+            LocalTime targetTime = LocalTime.parse(targetTimeStr, TIME_FORMATTER);
+            
+            String operator = condition.getOperator();
+            
+            String conditionKey = condition.getId() + "_" + currentTimeStr;
+            LocalTime lastChecked = lastTimeConditionCheck.get(conditionKey);
+            
+            // 如果是 equals 条件，检查是否在当前分钟内，避免重复触发
+            if ("equals".equals(operator)) {
+                if (lastChecked != null && lastChecked.getMinute() == currentTime.getMinute()) {
+                    logger.debug("Skipping duplicate time check: condition={}", condition.getId());
+                    return false;
+                }
+                lastTimeConditionCheck.put(conditionKey, currentTime);
+                return isSameMinute(currentTime, targetTime);
+            }
+            
+            // 其他条件直接比较
+            switch (operator) {
+                case "greaterThan":
+                    return currentTime.isAfter(targetTime);
+                case "lessThan":
+                    return currentTime.isBefore(targetTime);
+                default:
+                    return false;
+            }
+            
+        } catch (Exception e) {
+            logger.error("Error evaluating time condition: conditionId={}", condition.getId(), e);
+            return false;
         }
+    }
+
+    /**
+     * 检查两个时间是否在同一分钟内
+     */
+    private boolean isSameMinute(LocalTime time1, LocalTime time2) {
+        return time1.getHour() == time2.getHour() && time1.getMinute() == time2.getMinute();
     }
 
     private boolean evaluateDeviceCondition(Condition condition) {

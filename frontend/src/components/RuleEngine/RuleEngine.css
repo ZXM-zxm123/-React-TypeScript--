@@ -334,6 +334,35 @@
   cursor: not-allowed;
 }
 
+.rule-options {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px;
+  background: #2a2a4e;
+  border-radius: 8px;
+}
+
+.option-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #aaa;
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.option-label input {
+  width: 18px;
+  height: 18px;
+  accent-color: #00d9ff;
+}
+
+.option-label:hover {
+  color: #fff;
+}
+
 .cancel-btn {
   background: #3a3a5e;
   color: #888;
