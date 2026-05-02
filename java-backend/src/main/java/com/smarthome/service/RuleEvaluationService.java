@@ -2,6 +2,7 @@ package com.smarthome.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthome.model.*;
+import com.smarthome.repository.RuleRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -22,12 +23,16 @@ public class RuleEvaluationService {
 
     private final MessageQueueService messageQueueService;
     private final ObjectMapper objectMapper;
+    private final RuleRepository ruleRepository;
     private final Map<String, Rule> rules;
     private final Map<String, DeviceState> deviceStates;
     private final Map<String, LocalTime> lastTimeConditionCheck;
 
-    public RuleEvaluationService(MessageQueueService messageQueueService) {
+    public RuleEvaluationService(
+            MessageQueueService messageQueueService,
+            RuleRepository ruleRepository) {
         this.messageQueueService = messageQueueService;
+        this.ruleRepository = ruleRepository;
         this.objectMapper = new ObjectMapper();
         this.rules = new ConcurrentHashMap<>();
         this.deviceStates = new ConcurrentHashMap<>();
@@ -46,8 +51,54 @@ public class RuleEvaluationService {
 
     @PostConstruct
     public void init() {
+        loadRulesFromDatabase();
         messageQueueService.onMessage(this::handleMessage);
-        logger.info("Rule Evaluation Service initialized. Time condition monitor started.");
+        logger.info("Rule Evaluation Service initialized. Loaded {} rules. Time condition monitor started.", rules.size());
+    }
+
+    /**
+     * 从数据库加载所有规则到内存
+     */
+    private void loadRulesFromDatabase() {
+        try {
+            List<RuleEntity> entities = ruleRepository.findAll();
+            for (RuleEntity entity : entities) {
+                try {
+                    Rule rule = entity.toRule(objectMapper);
+                    rules.put(rule.getId(), rule);
+                } catch (Exception e) {
+                    logger.error("Failed to deserialize rule: id={}", entity.getId(), e);
+                }
+            }
+            logger.info("Loaded {} rules from database", entities.size());
+        } catch (Exception e) {
+            logger.error("Failed to load rules from database", e);
+        }
+    }
+
+    /**
+     * 将规则持久化到数据库
+     */
+    private void saveRuleToDatabase(Rule rule) {
+        try {
+            RuleEntity entity = RuleEntity.fromRule(rule, objectMapper);
+            ruleRepository.save(entity);
+            logger.debug("Rule persisted to database: id={}, name={}", rule.getId(), rule.getName());
+        } catch (Exception e) {
+            logger.error("Failed to persist rule to database: id={}", rule.getId(), e);
+        }
+    }
+
+    /**
+     * 从数据库删除规则
+     */
+    private void deleteRuleFromDatabase(String ruleId) {
+        try {
+            ruleRepository.deleteById(ruleId);
+            logger.debug("Rule deleted from database: id={}", ruleId);
+        } catch (Exception e) {
+            logger.error("Failed to delete rule from database: id={}", ruleId, e);
+        }
     }
 
     @PreDestroy
@@ -119,6 +170,7 @@ public class RuleEvaluationService {
             try {
                 Rule rule = objectMapper.convertValue(ruleMap, Rule.class);
                 rules.put(rule.getId(), rule);
+                saveRuleToDatabase(rule);
                 logger.info("Rule saved: id={}, name={}", rule.getId(), rule.getName());
             } catch (Exception e) {
                 logger.error("Failed to parse rule", e);
@@ -150,6 +202,7 @@ public class RuleEvaluationService {
                     notifyRuleMatched(rule);
                     if (rule.isOneTime()) {
                         rule.markExecuted();
+                        saveRuleToDatabase(rule);
                         logger.info("One-time rule marked as executed: id={}", rule.getId());
                     }
                 }
@@ -175,6 +228,7 @@ public class RuleEvaluationService {
                     notifyRuleMatched(rule);
                     if (rule.isOneTime()) {
                         rule.markExecuted();
+                        saveRuleToDatabase(rule);
                         logger.info("One-time rule marked as executed: id={}", rule.getId());
                     }
                 }
@@ -359,10 +413,14 @@ public class RuleEvaluationService {
 
     public void saveRule(Rule rule) {
         rules.put(rule.getId(), rule);
+        saveRuleToDatabase(rule);
+        logger.info("Rule saved and persisted: id={}, name={}", rule.getId(), rule.getName());
     }
 
     public void deleteRule(String ruleId) {
         rules.remove(ruleId);
+        deleteRuleFromDatabase(ruleId);
+        logger.info("Rule deleted from memory and database: id={}", ruleId);
     }
 
     public List<Rule> getAllRules() {
