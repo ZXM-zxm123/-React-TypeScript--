@@ -67,6 +67,7 @@ export function RuleBuilder({ devices, onSave, existingRule }: RuleBuilderProps)
   const [conditions, setConditions] = useState<Condition[]>(existingRule?.conditions || []);
   const [conditionLogic, setConditionLogic] = useState<'AND' | 'OR'>(existingRule?.conditionLogic || 'AND');
   const [actions, setActions] = useState<Action[]>(existingRule?.actions || []);
+  const [oneTime, setOneTime] = useState(existingRule?.oneTime || false);
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -125,6 +126,8 @@ export function RuleBuilder({ devices, onSave, existingRule }: RuleBuilderProps)
       conditionLogic,
       actions,
       enabled: true,
+      oneTime,
+      executed: existingRule?.executed || false,
     };
     onSave(rule);
   };
@@ -157,6 +160,17 @@ export function RuleBuilder({ devices, onSave, existingRule }: RuleBuilderProps)
         >
           或 (OR)
         </button>
+      </div>
+
+      <div className="rule-options">
+        <label className="option-label">
+          <input
+            type="checkbox"
+            checked={oneTime}
+            onChange={(e) => setOneTime(e.target.checked)}
+          />
+          <span>一次性规则（触发后不再执行）</span>
+        </label>
       </div>
 
       <div className="condition-palette">
