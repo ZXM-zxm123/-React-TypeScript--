@@ -1,0 +1,351 @@
+.rule-engine {
+  background: #1a1a2e;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.rule-engine-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.rule-engine-header h2 {
+  color: #fff;
+  font-size: 18px;
+  margin: 0;
+}
+
+.add-rule-btn {
+  background: linear-gradient(135deg, #00d9ff, #0099cc);
+  color: #fff;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 20px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.add-rule-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(0, 217, 255, 0.4);
+}
+
+.rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.empty-rules {
+  text-align: center;
+  padding: 40px;
+  color: #666;
+}
+
+.empty-rules .hint {
+  font-size: 12px;
+  color: #888;
+  margin-top: 8px;
+}
+
+.rule-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #2a2a4e;
+  border-radius: 12px;
+  padding: 16px 20px;
+  transition: all 0.3s ease;
+}
+
+.rule-item:hover {
+  background: #3a3a5e;
+}
+
+.rule-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rule-name {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.rule-summary {
+  color: #888;
+  font-size: 12px;
+}
+
+.rule-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.rule-controls button {
+  background: #3a3a5e;
+  color: #aaa;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.rule-controls button:hover {
+  background: #4a4a6e;
+  color: #fff;
+}
+
+.rule-controls .delete-btn:hover {
+  background: #ff6b6b;
+  color: #fff;
+}
+
+.rule-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.rule-header {
+  display: flex;
+  justify-content: center;
+}
+
+.rule-name-input {
+  background: #2a2a4e;
+  border: 2px solid #3a3a5e;
+  border-radius: 8px;
+  padding: 12px 20px;
+  color: #fff;
+  font-size: 16px;
+  width: 100%;
+  max-width: 400px;
+  text-align: center;
+  outline: none;
+  transition: border-color 0.3s ease;
+}
+
+.rule-name-input:focus {
+  border-color: #00d9ff;
+}
+
+.rule-name-input::placeholder {
+  color: #666;
+}
+
+.rule-logic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.logic-label {
+  color: #888;
+  font-size: 14px;
+}
+
+.logic-btn {
+  background: #2a2a4e;
+  color: #888;
+  border: 2px solid #3a3a5e;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.logic-btn.active {
+  background: rgba(0, 217, 255, 0.1);
+  border-color: #00d9ff;
+  color: #00d9ff;
+}
+
+.condition-palette,
+.action-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  padding: 16px;
+  background: #2a2a4e;
+  border-radius: 12px;
+}
+
+.palette-label {
+  color: #888;
+  font-size: 13px;
+  width: 100%;
+  text-align: center;
+  margin-bottom: 4px;
+}
+
+.condition-palette button,
+.action-palette button {
+  background: #3a3a5e;
+  color: #aaa;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.condition-palette button:hover,
+.action-palette button:hover {
+  background: #4a4a6e;
+  color: #fff;
+}
+
+.device-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #3a3a5e;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+
+.device-name {
+  color: #fff;
+  font-size: 13px;
+  max-width: 80px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-actions button {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.rule-blocks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.blocks-section {
+  background: #2a2a4e;
+  border-radius: 12px;
+  padding: 16px;
+  min-height: 150px;
+}
+
+.blocks-section h4 {
+  color: #888;
+  font-size: 13px;
+  margin: 0 0 12px 0;
+  text-align: center;
+}
+
+.block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #3a3a5e;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+  cursor: grab;
+  transition: all 0.2s ease;
+}
+
+.block:hover {
+  background: #4a4a6e;
+  transform: translateX(4px);
+}
+
+.block.condition {
+  border-left: 3px solid #ff6b6b;
+}
+
+.block.action {
+  border-left: 3px solid #00d9ff;
+}
+
+.block.overlay {
+  opacity: 0.8;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+}
+
+.block-icon {
+  font-size: 18px;
+}
+
+.block-label {
+  flex: 1;
+  color: #fff;
+  font-size: 13px;
+}
+
+.block-remove {
+  background: none;
+  border: none;
+  color: #888;
+  font-size: 18px;
+  cursor: pointer;
+  padding: 0 4px;
+  line-height: 1;
+  transition: color 0.2s ease;
+}
+
+.block-remove:hover {
+  color: #ff6b6b;
+}
+
+.rule-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.save-btn {
+  background: linear-gradient(135deg, #00d9ff, #0099cc);
+  color: #fff;
+  border: none;
+  padding: 12px 32px;
+  border-radius: 25px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.save-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 15px rgba(0, 217, 255, 0.4);
+}
+
+.save-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cancel-btn {
+  background: #3a3a5e;
+  color: #888;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 25px;
+  font-size: 14px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.cancel-btn:hover {
+  background: #4a4a6e;
+  color: #fff;
+}

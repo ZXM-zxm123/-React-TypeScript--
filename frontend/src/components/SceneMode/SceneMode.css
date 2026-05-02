@@ -1,0 +1,64 @@
+.scene-mode {
+  background: #1a1a2e;
+  border-radius: 16px;
+  padding: 24px;
+}
+
+.scene-title {
+  color: #fff;
+  font-size: 18px;
+  margin-bottom: 20px;
+  font-weight: 600;
+}
+
+.scene-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.scene-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  gap: 4px 16px;
+  background: #2a2a4e;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 16px 20px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  text-align: left;
+}
+
+.scene-item:hover {
+  background: #3a3a5e;
+  transform: translateX(4px);
+}
+
+.scene-item.active {
+  border-color: #00d9ff;
+  background: linear-gradient(135deg, rgba(0, 217, 255, 0.1), rgba(0, 153, 204, 0.1));
+}
+
+.scene-icon {
+  font-size: 28px;
+  grid-row: span 2;
+  display: flex;
+  align-items: center;
+}
+
+.scene-label {
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.scene-desc {
+  color: #888;
+  font-size: 12px;
+}
+
+.scene-item.active .scene-label {
+  color: #00d9ff;
+}

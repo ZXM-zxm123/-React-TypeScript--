@@ -1,0 +1,284 @@
+package com.smarthome.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smarthome.model.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import jakarta.annotation.PostConstruct;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Service
+public class RuleEvaluationService {
+    private static final Logger logger = LoggerFactory.getLogger(RuleEvaluationService.class);
+    private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final MessageQueueService messageQueueService;
+    private final ObjectMapper objectMapper;
+    private final Map<String, Rule> rules;
+    private final Map<String, DeviceState> deviceStates;
+
+    public RuleEvaluationService(MessageQueueService messageQueueService) {
+        this.messageQueueService = messageQueueService;
+        this.objectMapper = new ObjectMapper();
+        this.rules = new ConcurrentHashMap<>();
+        this.deviceStates = new ConcurrentHashMap<>();
+        initializeDeviceStates();
+    }
+
+    private void initializeDeviceStates() {
+        deviceStates.put("light-1", new DeviceState());
+        deviceStates.put("light-2", new DeviceState());
+        deviceStates.put("light-3", new DeviceState());
+        deviceStates.put("thermo-1", new DeviceState());
+        deviceStates.put("thermo-2", new DeviceState());
+        deviceStates.put("switch-1", new DeviceState());
+    }
+
+    @PostConstruct
+    public void init() {
+        messageQueueService.onMessage(this::handleMessage);
+        logger.info("Rule Evaluation Service initialized");
+    }
+
+    private void handleMessage(MQMessage message) {
+        logger.debug("Handling message: type={}", message.getType());
+        switch (message.getType()) {
+            case "DEVICE_CHANGE":
+                handleDeviceChange(message);
+                break;
+            case "RULE_SAVED":
+                handleRuleSaved(message);
+                break;
+            case "TRIGGER_RULE":
+                handleTriggerRule(message);
+                break;
+            case "EVALUATE_RULES":
+                evaluateAllRules();
+                break;
+            default:
+                logger.warn("Unknown message type: {}", message.getType());
+        }
+    }
+
+    private void handleDeviceChange(MQMessage message) {
+        Map<String, Object> payload = message.getPayloadAsMap();
+        if (payload == null) return;
+
+        String deviceId = (String) payload.get("deviceId");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> deviceMap = (Map<String, Object>) payload.get("device");
+        if (deviceMap != null && deviceId != null) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> stateMap = (Map<String, Object>) deviceMap.get("state");
+            if (stateMap != null) {
+                DeviceState state = new DeviceState();
+                state.setOn(Boolean.TRUE.equals(stateMap.get("on")));
+                state.setColorTemp(stateMap.get("colorTemp") != null ?
+                    ((Number) stateMap.get("colorTemp")).intValue() : null);
+                state.setTemperature(stateMap.get("temperature") != null ?
+                    ((Number) stateMap.get("temperature")).intValue() : null);
+                state.setBrightness(stateMap.get("brightness") != null ?
+                    ((Number) stateMap.get("brightness")).intValue() : null);
+                deviceStates.put(deviceId, state);
+            }
+        }
+        evaluateAllRules();
+    }
+
+    private void handleRuleSaved(MQMessage message) {
+        Map<String, Object> payload = message.getPayloadAsMap();
+        if (payload == null) return;
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> ruleMap = (Map<String, Object>) payload.get("rule");
+        if (ruleMap != null) {
+            try {
+                Rule rule = objectMapper.convertValue(ruleMap, Rule.class);
+                rules.put(rule.getId(), rule);
+                logger.info("Rule saved: id={}, name={}", rule.getId(), rule.getName());
+            } catch (Exception e) {
+                logger.error("Failed to parse rule", e);
+            }
+        }
+    }
+
+    private void handleTriggerRule(MQMessage message) {
+        Map<String, Object> payload = message.getPayloadAsMap();
+        if (payload == null) return;
+
+        String ruleId = (String) payload.get("ruleId");
+        Rule rule = rules.get(ruleId);
+        if (rule != null) {
+            executeRuleActions(rule);
+        }
+    }
+
+    public void evaluateAllRules() {
+        logger.debug("Evaluating all rules, total: {}", rules.size());
+        for (Rule rule : rules.values()) {
+            if (rule.isEnabled()) {
+                if (evaluateConditions(rule)) {
+                    logger.info("Rule matched: id={}, name={}", rule.getId(), rule.getName());
+                    executeRuleActions(rule);
+                    notifyRuleMatched(rule);
+                }
+            }
+        }
+    }
+
+    private boolean evaluateConditions(Rule rule) {
+        if (rule.getConditions() == null || rule.getConditions().isEmpty()) {
+            return false;
+        }
+
+        List<Boolean> results = new ArrayList<>();
+        for (Condition condition : rule.getConditions()) {
+            results.add(evaluateCondition(condition));
+        }
+
+        if ("OR".equals(rule.getConditionLogic())) {
+            return results.contains(true);
+        } else {
+            return !results.contains(false);
+        }
+    }
+
+    private boolean evaluateCondition(Condition condition) {
+        switch (condition.getType()) {
+            case "time":
+                return evaluateTimeCondition(condition);
+            case "device":
+                return evaluateDeviceCondition(condition);
+            case "presence":
+                return evaluatePresenceCondition(condition);
+            default:
+                logger.warn("Unknown condition type: {}", condition.getType());
+                return false;
+        }
+    }
+
+    private boolean evaluateTimeCondition(Condition condition) {
+        String currentTime = LocalTime.now().format(TIME_FORMATTER);
+        String targetTime = String.valueOf(condition.getValue());
+        String operator = condition.getOperator();
+
+        switch (operator) {
+            case "equals":
+                return currentTime.equals(targetTime);
+            case "greaterThan":
+                return currentTime.compareTo(targetTime) > 0;
+            case "lessThan":
+                return currentTime.compareTo(targetTime) < 0;
+            default:
+                return false;
+        }
+    }
+
+    private boolean evaluateDeviceCondition(Condition condition) {
+        DeviceState state = deviceStates.get(condition.getDeviceId());
+        if (state == null) return false;
+
+        Object targetValue = condition.getValue();
+        String operator = condition.getOperator();
+
+        if (targetValue instanceof Boolean) {
+            return evaluateBooleanCondition(state.isOn(), (Boolean) targetValue, operator);
+        } else if (targetValue instanceof Number) {
+            int target = ((Number) targetValue).intValue();
+            if (state.getTemperature() != null) {
+                return evaluateNumericCondition(state.getTemperature(), target, operator);
+            } else if (state.getColorTemp() != null) {
+                return evaluateNumericCondition(state.getColorTemp(), target, operator);
+            }
+        }
+        return false;
+    }
+
+    private boolean evaluatePresenceCondition(Condition condition) {
+        Object value = condition.getValue();
+        return value instanceof Boolean && (Boolean) value;
+    }
+
+    private boolean evaluateBooleanCondition(boolean actual, boolean target, String operator) {
+        switch (operator) {
+            case "equals":
+                return actual == target;
+            case "notEquals":
+                return actual != target;
+            default:
+                return false;
+        }
+    }
+
+    private boolean evaluateNumericCondition(int actual, int target, String operator) {
+        switch (operator) {
+            case "equals":
+                return actual == target;
+            case "greaterThan":
+                return actual > target;
+            case "lessThan":
+                return actual < target;
+            case "between":
+                return actual >= target;
+            default:
+                return false;
+        }
+    }
+
+    private void executeRuleActions(Rule rule) {
+        if (rule.getActions() == null) return;
+
+        for (Action action : rule.getActions()) {
+            if ("device".equals(action.getType())) {
+                notifyActionExecute(rule.getId(), action);
+            } else if ("scene".equals(action.getType())) {
+                notifySceneActivate(action.getTargetId());
+            }
+        }
+    }
+
+    private void notifyActionExecute(String ruleId, Action action) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("ruleId", ruleId);
+        payload.put("action", action);
+
+        MQMessage message = new MQMessage("ACTION_EXECUTE", payload, System.currentTimeMillis());
+        messageQueueService.publishToNode(message);
+        logger.debug("Notified action execution: ruleId={}, action={}", ruleId, action.getTargetId());
+    }
+
+    private void notifyRuleMatched(Rule rule) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("ruleId", rule.getId());
+        payload.put("actions", rule.getActions());
+
+        MQMessage message = new MQMessage("RULE_MATCHED", payload, System.currentTimeMillis());
+        messageQueueService.publishToNode(message);
+    }
+
+    private void notifySceneActivate(String sceneName) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("sceneName", sceneName);
+
+        MQMessage message = new MQMessage("SCENE_ACTIVATE", payload, System.currentTimeMillis());
+        messageQueueService.publishToNode(message);
+        logger.debug("Notified scene activation: {}", sceneName);
+    }
+
+    public void saveRule(Rule rule) {
+        rules.put(rule.getId(), rule);
+    }
+
+    public void deleteRule(String ruleId) {
+        rules.remove(ruleId);
+    }
+
+    public List<Rule> getAllRules() {
+        return new ArrayList<>(rules.values());
+    }
+}
